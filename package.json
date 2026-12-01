@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "s3-upload-custom-resource-lambda-layer": "^1.4.0",
     "sass": "^1.108.1",
     "typescript": "^7.0.2",
