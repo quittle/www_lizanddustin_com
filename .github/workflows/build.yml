@@ -23,7 +23,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6.3.1
         if: github.ref == 'refs/heads/main'
         with:
           role-to-assume: arn:aws:iam::915290536872:role/www.lizanddustin.com-deploy
