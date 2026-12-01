@@ -16,7 +16,7 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "s3-upload-custom-resource-lambda-layer": "^1.4.0",
-    "sass": "^1.108.1",
+    "sass": "^1.108.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vite-plugin-minify": "^3.0.0"
