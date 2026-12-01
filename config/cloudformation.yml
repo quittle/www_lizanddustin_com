@@ -37,14 +37,12 @@ Resources:
 
   WebsiteBucket:
     Type: AWS::S3::Bucket
-    DeletionPolicy: Retain
     Properties:
       BucketName: www.lizanddustin.com
       WebsiteConfiguration:
         IndexDocument: index.html
   WebsiteBucketPolicy:
     Type: AWS::S3::BucketPolicy
-    DeletionPolicy: Retain
     Properties:
       Bucket: !Ref WebsiteBucket
       PolicyDocument:
@@ -57,7 +55,6 @@ Resources:
             Resource: !Sub "arn:aws:s3:::${WebsiteBucket}/*"
   ApexBucket:
     Type: AWS::S3::Bucket
-    DeletionPolicy: Retain
     Properties:
       BucketName: lizanddustin.com
       WebsiteConfiguration:
@@ -66,7 +63,6 @@ Resources:
           Protocol: https
   ApexBucketPolicy:
     Type: AWS::S3::BucketPolicy
-    DeletionPolicy: Retain
     Properties:
       Bucket: !Ref ApexBucket
       PolicyDocument:
@@ -79,7 +75,6 @@ Resources:
             Resource: !Sub "arn:aws:s3:::${ApexBucket}/*"
   SiteCertificate:
     Type: AWS::CertificateManager::Certificate
-    DeletionPolicy: Retain
     Properties:
       DomainName: lizanddustin.com
       SubjectAlternativeNames:
@@ -88,7 +83,6 @@ Resources:
 
   WwwDistribution:
     Type: AWS::CloudFront::Distribution
-    DeletionPolicy: Retain
     Properties:
       DistributionConfig:
         Aliases:
@@ -115,7 +109,6 @@ Resources:
           SslSupportMethod: sni-only
   ApexDistribution:
     Type: AWS::CloudFront::Distribution
-    DeletionPolicy: Retain
     Properties:
       DistributionConfig:
         Aliases:
