@@ -5,6 +5,10 @@ Parameters:
   DeploymentContentVersion:
     Type: String
     Description: Any unique string identifying the files being deployed. The deploy script passes the packaged CodeUri (an S3 URI that changes whenever the content changes).
+  DomainHostedZoneId:
+    Type: String
+    Default: Z1NBRA3OCKK23Y
+    Description: The fixed hosted zone id that manages the domain lizanddustin.com in Route 53
   WebsiteBucketName:
     Type: String
     Default: www.lizanddustin.com
@@ -80,6 +84,9 @@ Resources:
       SubjectAlternativeNames:
         - '*.lizanddustin.com'
       ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: lizanddustin.com
+          HostedZoneId: !Ref DomainHostedZoneId
 
   WwwDistribution:
     Type: AWS::CloudFront::Distribution
@@ -134,6 +141,24 @@ Resources:
           MinimumProtocolVersion: TLSv1.2_2021
           SslSupportMethod: sni-only
 
+  WwwDomainName:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      Name: www.lizanddustin.com
+      Type: A
+      AliasTarget:
+        HostedZoneId: Z2FDTNDATAQYW2
+        DNSName: !GetAtt WwwDistribution.DomainName
+  ApexDomainName:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      Name: lizanddustin.com
+      Type: A
+      AliasTarget:
+        HostedZoneId: Z2FDTNDATAQYW2
+        DNSName: !GetAtt ApexDistribution.DomainName
 Outputs:
   WebsiteBucket:
     Description: The existing bucket the site is deployed to.
