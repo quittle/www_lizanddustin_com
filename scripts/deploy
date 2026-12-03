@@ -9,9 +9,11 @@ readonly target=$1
 
 stack_name="lizanddustin-com"
 website_bucket="www.lizanddustin.com"
+site_domain_name="www.lizanddustin.com"
 if [ "$target" = "test" ]; then
     stack_name="lizanddustin-com-test"
     website_bucket="alpha.lizanddustin.com"
+    site_domain_name="alpha.lizanddustin.com"
 fi
 
 
@@ -32,4 +34,5 @@ aws cloudformation deploy \
     --no-fail-on-empty-changeset \
     --parameter-overrides \
     "DeploymentContentVersion=${code_uri}" \
-    "WebsiteBucketName=${website_bucket}"
+    "WebsiteBucketName=${website_bucket}" \
+    "SiteDomainName=${site_domain_name}"
