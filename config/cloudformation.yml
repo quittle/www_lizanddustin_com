@@ -183,6 +183,76 @@ Resources:
       AliasTarget:
         HostedZoneId: Z2FDTNDATAQYW2
         DNSName: !GetAtt ApexDistribution.DomainName
+  SesInboundMxRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: IsProductionSite
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      Name: lizanddustin.com
+      Type: MX
+      TTL: 300
+      ResourceRecords:
+        - 10 inbound-smtp.us-east-1.amazonaws.com
+  SesVerificationRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: IsProductionSite
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      Name: _amazonses.lizanddustin.com
+      Type: TXT
+      TTL: 1800
+      ResourceRecords:
+        - '"hwVqKoJpke3q4TdlMPcOJTaJNDzWAjhV7slX+NWrDh0="'
+  SesDkimRecordCf2e:
+    Type: AWS::Route53::RecordSet
+    Condition: IsProductionSite
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      Name: cf2eerrxxu7wm2bbh37cdr5n7isoymqf._domainkey.lizanddustin.com
+      Type: CNAME
+      TTL: 1800
+      ResourceRecords:
+        - cf2eerrxxu7wm2bbh37cdr5n7isoymqf.dkim.amazonses.com
+  SesDkimRecordGb27:
+    Type: AWS::Route53::RecordSet
+    Condition: IsProductionSite
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      Name: gb275n4fcymcmjtzbgkqlxakmzevxvd6._domainkey.lizanddustin.com
+      Type: CNAME
+      TTL: 1800
+      ResourceRecords:
+        - gb275n4fcymcmjtzbgkqlxakmzevxvd6.dkim.amazonses.com
+  SesDkimRecordOn5p:
+    Type: AWS::Route53::RecordSet
+    Condition: IsProductionSite
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      Name: on5pcogsk6wvleb5mnegvt6wotygpz34._domainkey.lizanddustin.com
+      Type: CNAME
+      TTL: 1800
+      ResourceRecords:
+        - on5pcogsk6wvleb5mnegvt6wotygpz34.dkim.amazonses.com
+  SesMailFromMxRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: IsProductionSite
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      Name: mail.lizanddustin.com
+      Type: MX
+      TTL: 300
+      ResourceRecords:
+        - 10 feedback-smtp.us-east-1.amazonses.com
+  SesMailFromTxtRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: IsProductionSite
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      Name: mail.lizanddustin.com
+      Type: TXT
+      TTL: 300
+      ResourceRecords:
+        - '"v=spf1 include:amazonses.com -all"'
 Outputs:
   WebsiteBucket:
     Description: The existing bucket the site is deployed to.
