@@ -193,6 +193,16 @@ Resources:
       TTL: 300
       ResourceRecords:
         - 10 inbound-smtp.us-east-1.amazonaws.com
+  ApexSpfRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: IsProductionSite
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      Name: lizanddustin.com
+      Type: TXT
+      TTL: 300
+      ResourceRecords:
+        - '"v=spf1 -all"'
   SesVerificationRecord:
     Type: AWS::Route53::RecordSet
     Condition: IsProductionSite
