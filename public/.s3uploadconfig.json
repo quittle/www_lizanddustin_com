@@ -1,5 +1,8 @@
 {
-  "version": 1,
+  "version": 2,
+  "minimatch": {
+    "dot": true
+  },
   "files": {
     "**/*.css": {
       "cacheControl": "public, max-age=31536000, immutable",
