@@ -26,6 +26,7 @@ Resources:
   S3UploadLambdaLayer:
     Type: AWS::Serverless::LayerVersion
     Properties:
+      LayerName: lizanddustin-com-s3-upload
       ContentUri: ../node_modules/s3-upload-custom-resource-lambda-layer/dist/layer.zip
   S3UploadLambda:
     Type: AWS::Serverless::Function
