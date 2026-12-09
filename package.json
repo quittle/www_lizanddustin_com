@@ -7,13 +7,16 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
+    "test": "node --test \"**/*.test.ts\"",
     "deploy": "./scripts/deploy",
     "deploy-test": "./scripts/deploy test",
     "preview": "vite preview",
     "release": "npm run build && npm run deploy",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check-all": "npm run typecheck && npm run test"
   },
   "devDependencies": {
+    "@aws/cloudformation-validate": "^1.17.1",
     "@types/node": "^26.6.11",
     "s3-upload-custom-resource-lambda-layer": "^1.5.0",
     "sass": "^1.108.2",

@@ -1,6 +1,9 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: Deploy the www.lizanddustin.com static site to the existing S3 bucket.
+Metadata:
+  com.aws.cloudformation.Context:
+    arch: "Static site for Liz and Dustin: CloudFront (OAC) -> private S3 bucket for www.lizanddustin.com, apex bucket/distribution redirecting to www, and the s3-upload Lambda syncing dist/ on deploy. Production also serves the MTA-STS policy via the mta-sts alias, SES inbound mail DNS (MX/SPF/DKIM/DMARC with mail.lizanddustin.com as MAIL FROM), and Route 53 DNSSEC; staging overrides the bucket/hostname and drops the production-only resources."
 Parameters:
   DeploymentContentVersion:
     Type: String
@@ -25,11 +28,23 @@ Resources:
   # Deployment
   S3UploadLambdaLayer:
     Type: AWS::Serverless::LayerVersion
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "s3-upload custom-resource layer used by S3UploadLambda"
+        mutable: change-with-constraints
+        mutability:
+          LayerName: must-never-change
     Properties:
       LayerName: lizanddustin-com-s3-upload
       ContentUri: ../node_modules/s3-upload-custom-resource-lambda-layer/dist/layer.zip
   S3UploadLambda:
     Type: AWS::Serverless::Function
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Uploads the built site files to the website bucket during deploy"
+        must:
+          - "S3 access stays scoped to the website bucket only"
+        mutable: change-with-constraints
     Properties:
       Description: Uploads lizanddustin.com website files to S3 for deployment.
       Tags:
@@ -45,6 +60,12 @@ Resources:
             BucketName: !Ref WebsiteBucketName
   DeployWebsite:
     Type: Custom::UploadFilesToS3
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Custom resource that triggers the site upload on every deploy"
+        must:
+          - "ContentVersion must change on every deploy or files are not re-uploaded"
+        mutable: change-with-constraints
     Properties:
       ServiceToken: !GetAtt S3UploadLambda.Arn
       BucketName: !Ref WebsiteBucketName
@@ -52,6 +73,14 @@ Resources:
 
   WebsiteBucket:
     Type: AWS::S3::Bucket
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Private website bucket for www.lizanddustin.com; only CloudFront (via OAC) can read it. In production it also serves /.well-known/mta-sts.txt through the mta-sts alias"
+        must:
+          - "Public access stays blocked; reads go through CloudFront only"
+        mutable: change-with-constraints
+        mutability:
+          BucketName: must-never-change
     Properties:
       BucketName: !Ref WebsiteBucketName
       PublicAccessBlockConfiguration:
@@ -59,8 +88,19 @@ Resources:
         BlockPublicPolicy: true
         IgnorePublicAcls: true
         RestrictPublicBuckets: true
+      Tags:
+        - Key: Name
+          Value: lizanddustin.com
   WebsiteBucketPolicy:
     Type: AWS::S3::BucketPolicy
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Allows only this site's CloudFront distribution to read the website bucket"
+        must:
+          - "SourceArn stays scoped to WwwDistribution"
+        mutable: change-with-constraints
+        mutability:
+          Bucket: must-never-change
     Properties:
       Bucket: !Ref WebsiteBucket
       PolicyDocument:
@@ -78,15 +118,34 @@ Resources:
   ApexBucket:
     Type: AWS::S3::Bucket
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Apex bucket whose S3 website endpoint redirects lizanddustin.com to https://www.lizanddustin.com"
+        must:
+          - "Redirect target stays www.lizanddustin.com over https"
+        mutable: change-with-constraints
+        mutability:
+          BucketName: must-never-change
     Properties:
       BucketName: lizanddustin.com
       WebsiteConfiguration:
         RedirectAllRequestsTo:
           HostName: www.lizanddustin.com
           Protocol: https
+      Tags:
+        - Key: Name
+          Value: lizanddustin.com
   ApexBucketPolicy:
     Type: AWS::S3::BucketPolicy
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Public read for the apex bucket's S3 website redirect endpoint; the bucket holds no site content"
+        must:
+          - "Public read is intentional and required by the website endpoint; keep no content in this bucket"
+        mutable: change-with-constraints
+        mutability:
+          Bucket: must-never-change
     Properties:
       Bucket: !Ref ApexBucket
       PolicyDocument:
@@ -99,6 +158,16 @@ Resources:
             Resource: !Sub "arn:aws:s3:::${ApexBucket}/*"
   SiteCertificate:
     Type: AWS::CertificateManager::Certificate
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "TLS certificate for lizanddustin.com and *.lizanddustin.com in production, or the staging hostname otherwise"
+        must:
+          - "DNS validation stays against the lizanddustin.com hosted zone"
+        mutable: change-with-constraints
+        mutability:
+          DomainName: must-never-change
+          SubjectAlternativeNames: must-never-change
+          DomainValidationOptions: must-never-change
     Properties:
       DomainName: !If [IsProductionSite, lizanddustin.com, !Ref SiteDomainName]
       SubjectAlternativeNames: !If [IsProductionSite, ['*.lizanddustin.com'], !Ref AWS::NoValue]
@@ -106,9 +175,16 @@ Resources:
       DomainValidationOptions:
         - DomainName: !If [IsProductionSite, lizanddustin.com, !Ref SiteDomainName]
           HostedZoneId: !Ref DomainHostedZoneId
+      Tags:
+        - Key: Name
+          Value: lizanddustin.com
 
   WebsiteOriginAccessControl:
     Type: AWS::CloudFront::OriginAccessControl
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Origin access control letting CloudFront read the private website bucket"
+        mutable: change-with-constraints
     Properties:
       OriginAccessControlConfig:
         Name: !If [IsProductionSite, lizanddustin.com, !Ref SiteDomainName]
@@ -119,6 +195,12 @@ Resources:
 
   WwwDistribution:
     Type: AWS::CloudFront::Distribution
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Serves www.lizanddustin.com from the private bucket; in production also answers mta-sts.lizanddustin.com so the MTA-STS policy is fetchable"
+        must:
+          - "Keep the OAC origin, redirect-to-https, and the production mta-sts alias"
+        mutable: change-with-constraints
     Properties:
       Tags:
         - Key: Name
@@ -149,6 +231,12 @@ Resources:
   ApexDistribution:
     Type: AWS::CloudFront::Distribution
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Serves the apex hostname from the apex bucket website endpoint, which redirects to www"
+        must:
+          - "Origin stays the apex bucket website endpoint (http-only; S3 website endpoints do not do TLS) with viewer redirect-to-https"
+        mutable: change-with-constraints
     Properties:
       Tags:
         - Key: Name
@@ -180,6 +268,14 @@ Resources:
 
   WwwDomainName:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Alias record pointing the site hostname (www in production) at WwwDistribution"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Ref SiteDomainName
@@ -190,6 +286,14 @@ Resources:
   ApexDomainName:
     Type: AWS::Route53::RecordSet
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Alias record pointing lizanddustin.com at ApexDistribution"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: lizanddustin.com
@@ -200,6 +304,16 @@ Resources:
   MtaStsDomainName:
     Type: AWS::Route53::RecordSet
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Alias record pointing mta-sts.lizanddustin.com at WwwDistribution for the MTA-STS policy file"
+        must:
+          - "Must stay on WwwDistribution, which carries the mta-sts alias"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: mta-sts.lizanddustin.com
@@ -210,110 +324,224 @@ Resources:
   MtaStsTxtRecord:
     Type: AWS::Route53::RecordSet
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "MTA-STS policy id record for lizanddustin.com"
+        must:
+          - "The id must change whenever the MTA-STS policy file changes, or senders keep the cached policy"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: _mta-sts.lizanddustin.com
       Type: TXT
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - '"v=STSv1; id=20261205215241"'
   SesInboundMxRecord:
     Type: AWS::Route53::RecordSet
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Apex MX routing inbound mail for lizanddustin.com to SES in us-east-1"
+        must:
+          - "Keep pointing at SES inbound while the domain receives mail through SES"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: lizanddustin.com
       Type: MX
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - 10 inbound-smtp.us-east-1.amazonaws.com
   ApexSpfRecord:
     Type: AWS::Route53::RecordSet
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Apex SPF: the apex itself sends no mail"
+        must:
+          - "Keep -all; SES sending authenticates via the mail.lizanddustin.com MAIL FROM subdomain"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: lizanddustin.com
       Type: TXT
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - '"v=spf1 -all"'
   SesVerificationRecord:
     Type: AWS::Route53::RecordSet
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "SES domain identity verification token for lizanddustin.com"
+        must:
+          - "Token value must not change or the SES identity unverifies"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: _amazonses.lizanddustin.com
       Type: TXT
-      TTL: 1800
+      TTL: "1800"
       ResourceRecords:
         - '"hwVqKoJpke3q4TdlMPcOJTaJNDzWAjhV7slX+NWrDh0="'
   SesDkimRecordCf2e:
     Type: AWS::Route53::RecordSet
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "SES DKIM CNAME for lizanddustin.com"
+        must:
+          - "Selector and target must not change or DKIM signing breaks"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: cf2eerrxxu7wm2bbh37cdr5n7isoymqf._domainkey.lizanddustin.com
       Type: CNAME
-      TTL: 1800
+      TTL: "1800"
       ResourceRecords:
         - cf2eerrxxu7wm2bbh37cdr5n7isoymqf.dkim.amazonses.com
   SesDkimRecordGb27:
     Type: AWS::Route53::RecordSet
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "SES DKIM CNAME for lizanddustin.com"
+        must:
+          - "Selector and target must not change or DKIM signing breaks"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: gb275n4fcymcmjtzbgkqlxakmzevxvd6._domainkey.lizanddustin.com
       Type: CNAME
-      TTL: 1800
+      TTL: "1800"
       ResourceRecords:
         - gb275n4fcymcmjtzbgkqlxakmzevxvd6.dkim.amazonses.com
   SesDkimRecordOn5p:
     Type: AWS::Route53::RecordSet
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "SES DKIM CNAME for lizanddustin.com"
+        must:
+          - "Selector and target must not change or DKIM signing breaks"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: on5pcogsk6wvleb5mnegvt6wotygpz34._domainkey.lizanddustin.com
       Type: CNAME
-      TTL: 1800
+      TTL: "1800"
       ResourceRecords:
         - on5pcogsk6wvleb5mnegvt6wotygpz34.dkim.amazonses.com
   SesMailFromMxRecord:
     Type: AWS::Route53::RecordSet
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "MX for the SES custom MAIL FROM subdomain mail.lizanddustin.com (bounce/feedback handling)"
+        must:
+          - "Keep pointing at SES feedback-smtp while mail.lizanddustin.com is the MAIL FROM domain"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: mail.lizanddustin.com
       Type: MX
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - 10 feedback-smtp.us-east-1.amazonses.com
   SesMailFromTxtRecord:
     Type: AWS::Route53::RecordSet
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "SPF for the SES custom MAIL FROM subdomain mail.lizanddustin.com"
+        must:
+          - "Keep include:amazonses.com -all while SES sends for this domain"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: mail.lizanddustin.com
       Type: TXT
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - '"v=spf1 include:amazonses.com -all"'
   DmarcRecord:
     Type: AWS::Route53::RecordSet
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "DMARC policy for lizanddustin.com: reject, strict DKIM alignment"
+        must:
+          - "Do not weaken p=reject without re-checking every sender for the domain"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: _dmarc.lizanddustin.com
       Type: TXT
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - '"v=DMARC1; adkim=s; aspf=r; p=reject; sp=reject"'
   DnssecKmsKey:
     Type: AWS::KMS::Key
     Condition: IsProductionSite
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "KMS key signing Route 53 DNSSEC for lizanddustin.com"
+        must:
+          - "Replacing or deleting this key breaks the DNSSEC chain until the DS record at the registrar is updated"
+        mutable: change-with-constraints
+        mutability:
+          KeySpec: must-never-change
+          KeyUsage: must-never-change
     Properties:
       Description: Route 53 DNSSEC KSK for lizanddustin.com
       KeySpec: ECC_NIST_P256
       KeyUsage: SIGN_VERIFY
+      Tags:
+        - Key: Name
+          Value: lizanddustin.com
       KeyPolicy:
         Version: '2012-10-17'
         Statement:
@@ -353,12 +581,28 @@ Resources:
   DnssecKmsKeyAlias:
     Type: AWS::KMS::Alias
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Stable alias for the DNSSEC KMS key"
+        mutable: change-with-constraints
+        mutability:
+          AliasName: must-never-change
     Properties:
       AliasName: alias/dnssec-lizanddustin-com
       TargetKeyId: !Ref DnssecKmsKey
   DnssecKeySigningKey:
     Type: AWS::Route53::KeySigningKey
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Binds the KMS key to the hosted zone as its active DNSSEC key-signing key"
+        must:
+          - "Must stay ACTIVE while the DS record is published at the registrar"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          KeyManagementServiceArn: must-never-change
+          Name: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       KeyManagementServiceArn: !GetAtt DnssecKmsKey.Arn
@@ -368,6 +612,14 @@ Resources:
     Type: AWS::Route53::DNSSEC
     DependsOn: DnssecKeySigningKey
     Condition: IsProductionSite
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Enables DNSSEC signing on the lizanddustin.com hosted zone"
+        must:
+          - "Do not disable while the DS record is published at the registrar, or validating resolvers fail the domain"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
 Outputs:
