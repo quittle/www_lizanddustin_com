@@ -16,6 +16,10 @@
       "cacheControl": "public, max-age=900",
       "contentType": "text/html"
     },
+    "**/*.ico": {
+      "cacheControl": "public, max-age=900",
+      "contentType": "image/x-icon"
+    },
     "**/*.{jpg,jpeg}": {
       "cacheControl": "public, max-age=31536000, immutable",
       "contentType": "image/jpeg"

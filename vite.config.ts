@@ -4,13 +4,23 @@
 // script, the stylesheet, and the relative <img> paths. The bespoke
 // steps — the engagement photos and the gallery injection — live in
 // scripts/lizanddustin-plugin.ts; see that file for why no stock loader
-// covers them.
+// covers them. favicon.ico (plus PNG/touch icons) is generated at build
+// time by vite-plugin-favicon from the water-color splash PNG, so no
+// .ico binary is checked in; rootIco emits it at the output root.
 import type { UserConfig } from 'vite';
+import { ViteFaviconsPlugin } from 'vite-plugin-favicon';
 import { ViteMinifyPlugin } from 'vite-plugin-minify';
 import { lizanddustinPlugin } from './scripts/lizanddustin-plugin';
 
 const config: UserConfig = {
-    plugins: [lizanddustinPlugin(), ViteMinifyPlugin()],
+    plugins: [
+        lizanddustinPlugin(),
+        ViteFaviconsPlugin({
+            source: 'media/images/water-color/color-splashes.png',
+            rootIco: true,
+        }),
+        ViteMinifyPlugin(),
+    ],
     build: {
         // Never inline assets as data: URLs.
         assetsInlineLimit: 0,
