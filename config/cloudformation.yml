@@ -3,7 +3,7 @@ Transform: AWS::Serverless-2016-10-31
 Description: Deploy the www.lizanddustin.com static site to the existing S3 bucket.
 Metadata:
   com.aws.cloudformation.Context:
-    arch: "Static site for Liz and Dustin: CloudFront (OAC) -> private S3 bucket for www.lizanddustin.com, apex bucket/distribution redirecting to www, and the s3-upload Lambda syncing dist/ on deploy. Production also serves the MTA-STS policy via the mta-sts alias, SES inbound mail DNS (MX/SPF/DKIM/DMARC with mail.lizanddustin.com as MAIL FROM), and Route 53 DNSSEC; staging overrides the bucket/hostname and drops the production-only resources."
+    arch: "Static site for Liz and Dustin: CloudFront (OAC) -> private S3 bucket for www.lizanddustin.com, apex bucket/distribution redirecting to www, and the s3-upload Lambda syncing dist/ on deploy. Production also serves the MTA-STS policy via the mta-sts alias, SES inbound mail DNS (MX/SPF/DKIM/DMARC with mail.lizanddustin.com as MAIL FROM); staging overrides the bucket/hostname and drops the production-only resources."
 Parameters:
   DeploymentContentVersion:
     Type: String
@@ -528,107 +528,6 @@ Resources:
       TTL: "300"
       ResourceRecords:
         - '"v=DMARC1; adkim=s; aspf=r; p=reject; sp=reject"'
-  DnssecKmsKey:
-    Type: AWS::KMS::Key
-    Condition: IsProductionSite
-    DeletionPolicy: Delete
-    UpdateReplacePolicy: Delete
-    Metadata:
-      com.aws.cloudformation.Context:
-        why: "KMS key signing Route 53 DNSSEC for lizanddustin.com"
-        must:
-          - "Replacing or deleting this key breaks the DNSSEC chain until the DS record at the registrar is updated"
-        mutable: change-with-constraints
-        mutability:
-          KeySpec: must-never-change
-          KeyUsage: must-never-change
-    Properties:
-      Description: Route 53 DNSSEC KSK for lizanddustin.com
-      KeySpec: ECC_NIST_P256
-      KeyUsage: SIGN_VERIFY
-      Tags:
-        - Key: Name
-          Value: lizanddustin.com
-      KeyPolicy:
-        Version: '2012-10-17'
-        Statement:
-          - Sid: Enable IAM User Permissions
-            Effect: Allow
-            Principal:
-              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
-            Action: kms:*
-            Resource: '*'
-          - Sid: Allow Route 53 DNSSEC
-            Effect: Allow
-            Principal:
-              Service: dnssec-route53.amazonaws.com
-            Action:
-              - kms:DescribeKey
-              - kms:GetPublicKey
-              - kms:Sign
-            Resource: '*'
-          - Sid: Allow Route 53 DNSSEC grants
-            Effect: Allow
-            Principal:
-              Service: dnssec-route53.amazonaws.com
-            Action: kms:CreateGrant
-            Resource: '*'
-            Condition:
-              Bool:
-                kms:GrantIsForAWSResource: 'true'
-          - Sid: Allow Deploy Role DNSSEC
-            Effect: Allow
-            Principal:
-              AWS: !Sub "arn:aws:iam::${AWS::AccountId}:role/www.lizanddustin.com-deploy"
-            Action:
-              - kms:DescribeKey
-              - kms:GetPublicKey
-              - kms:Sign
-            Resource: "*"
-  DnssecKmsKeyAlias:
-    Type: AWS::KMS::Alias
-    Condition: IsProductionSite
-    Metadata:
-      com.aws.cloudformation.Context:
-        why: "Stable alias for the DNSSEC KMS key"
-        mutable: change-with-constraints
-        mutability:
-          AliasName: must-never-change
-    Properties:
-      AliasName: alias/dnssec-lizanddustin-com
-      TargetKeyId: !Ref DnssecKmsKey
-  DnssecKeySigningKey:
-    Type: AWS::Route53::KeySigningKey
-    Condition: IsProductionSite
-    Metadata:
-      com.aws.cloudformation.Context:
-        why: "Binds the KMS key to the hosted zone as its active DNSSEC key-signing key"
-        must:
-          - "Must stay ACTIVE while the DS record is published at the registrar"
-        mutable: change-with-constraints
-        mutability:
-          HostedZoneId: must-never-change
-          KeyManagementServiceArn: must-never-change
-          Name: must-never-change
-    Properties:
-      HostedZoneId: !Ref DomainHostedZoneId
-      KeyManagementServiceArn: !GetAtt DnssecKmsKey.Arn
-      Name: dnssec_ksk
-      Status: ACTIVE
-  Dnssec:
-    Type: AWS::Route53::DNSSEC
-    DependsOn: DnssecKeySigningKey
-    Condition: IsProductionSite
-    Metadata:
-      com.aws.cloudformation.Context:
-        why: "Enables DNSSEC signing on the lizanddustin.com hosted zone"
-        must:
-          - "Do not disable while the DS record is published at the registrar, or validating resolvers fail the domain"
-        mutable: change-with-constraints
-        mutability:
-          HostedZoneId: must-never-change
-    Properties:
-      HostedZoneId: !Ref DomainHostedZoneId
 Outputs:
   WebsiteBucket:
     Description: The existing bucket the site is deployed to.
