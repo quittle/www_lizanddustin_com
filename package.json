@@ -16,7 +16,7 @@
     "check-all": "npm run typecheck && npm run test"
   },
   "devDependencies": {
-    "@aws/cloudformation-validate": "^1.17.1",
+    "@aws/cloudformation-validate": "^1.18.0",
     "@types/node": "^26.6.12",
     "s3-upload-custom-resource-lambda-layer": "^1.5.0",
     "sass": "^1.108.2",
